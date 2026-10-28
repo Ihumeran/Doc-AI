@@ -14,7 +14,129 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      profiles: {
+        Row: {
+          created_at: string
+          display_name: string | null
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          display_name?: string | null
+          id: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
+      saved_pharmacies: {
+        Row: {
+          address: string | null
+          created_at: string
+          id: string
+          lat: number | null
+          lng: number | null
+          name: string
+          place_id: string
+          user_id: string
+        }
+        Insert: {
+          address?: string | null
+          created_at?: string
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          name: string
+          place_id: string
+          user_id?: string
+        }
+        Update: {
+          address?: string | null
+          created_at?: string
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          name?: string
+          place_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      telemetry_snapshots: {
+        Row: {
+          anomaly: string | null
+          created_at: string
+          dia: number | null
+          fall: boolean
+          hr: number | null
+          id: string
+          sleep: string | null
+          spo2: number | null
+          sys: number | null
+          temp: number | null
+          user_id: string
+        }
+        Insert: {
+          anomaly?: string | null
+          created_at?: string
+          dia?: number | null
+          fall?: boolean
+          hr?: number | null
+          id?: string
+          sleep?: string | null
+          spo2?: number | null
+          sys?: number | null
+          temp?: number | null
+          user_id?: string
+        }
+        Update: {
+          anomaly?: string | null
+          created_at?: string
+          dia?: number | null
+          fall?: boolean
+          hr?: number | null
+          id?: string
+          sleep?: string | null
+          spo2?: number | null
+          sys?: number | null
+          temp?: number | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      triage_logs: {
+        Row: {
+          created_at: string
+          id: string
+          messages: Json
+          severity: string | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          messages?: Json
+          severity?: string | null
+          title: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          messages?: Json
+          severity?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
