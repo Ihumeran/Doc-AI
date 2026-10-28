@@ -1,4 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import type { HealthRecord } from "./history";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -68,21 +69,24 @@ function Dashboard() {
   const [route, setRoute] = useState<(RouteInfo & { path: LatLng[]; to: string }) | null>(null);
   const [routeErr, setRouteErr] = useState<string | null>(null);
   const [name, setName] = useState<string>("");
+  const [records, setRecords] = useState<HealthRecord[]>([]);
   const runTriage = useServerFn(triage);
   const runPharm = useServerFn(findPharmacies);
   const runRoute = useServerFn(getRoute);
   const pharmRef = useRef<HTMLDivElement>(null);
 
   const loadHistory = useCallback(async () => {
-    const [l, s, p, pr] = await Promise.all([
+    const [l, s, p, pr, hr] = await Promise.all([
       supabase.from("triage_logs").select("id,title,severity,messages,created_at").order("updated_at", { ascending: false }).limit(10),
       supabase.from("telemetry_snapshots").select("id,hr,spo2,temp,sys,dia,anomaly,created_at").order("created_at", { ascending: false }).limit(8),
       supabase.from("saved_pharmacies").select("id,place_id,name,address,lat,lng").order("created_at", { ascending: false }),
       supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
+      supabase.from("health_records").select("id,kind,title,details,severity,recorded_at").order("recorded_at", { ascending: false }).limit(5),
     ]);
     setLogs((l.data ?? []) as unknown as LogRow[]);
     setSnaps((s.data ?? []) as Snap[]);
     setSaved((p.data ?? []) as Saved[]);
+    setRecords((hr.data ?? []) as HealthRecord[]);
     setName(pr.data?.display_name ?? user.email ?? "");
   }, [user.id, user.email]);
 
@@ -192,6 +196,7 @@ function Dashboard() {
           <Button size="sm" variant="outline" onClick={() => inject({ fall: true })}>Simulate fall</Button>
           <Button size="sm" variant="outline" onClick={() => inject({ temp: 39.8, hr: 118 })}>Simulate fever</Button>
           <Button size="sm" variant="outline" onClick={() => inject({ spo2: 86 })}>Simulate SpO₂ drop</Button>
+          <Button asChild size="sm" variant="secondary"><Link to="/history"><History className="size-4" />Health history</Link></Button>
           <span className="text-sm text-muted-foreground ml-2">{name}</span>
           <Button size="sm" variant="ghost" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
         </div>
@@ -216,6 +221,22 @@ function Dashboard() {
                     <span className="text-muted-foreground">{new Date(s.created_at).toLocaleString()}</span>
                     <span>♥{s.hr} · {s.sys}/{s.dia} · {s.spo2}% · {s.temp}°C</span>
                     {s.anomaly && <span className="text-destructive">{s.anomaly}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="panel p-4 col-span-2">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-mono text-xs tracking-wider text-muted-foreground">MY HEALTH RECORDS</h3>
+              <Button asChild size="sm" variant="ghost"><Link to="/history"><Plus className="size-4" />Log / view all</Link></Button>
+            </div>
+            {records.length === 0 ? <p className="text-sm text-muted-foreground">Log symptoms, doctor visits and medications on the Health History page.</p> : (
+              <ul className="space-y-1 text-sm">
+                {records.map((r) => (
+                  <li key={r.id} className="flex justify-between gap-2">
+                    <span><span className="font-mono text-xs uppercase text-primary mr-2">{r.kind}</span>{r.title}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{new Date(r.recorded_at).toLocaleDateString()}</span>
                   </li>
                 ))}
               </ul>

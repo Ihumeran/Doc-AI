@@ -14,6 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      health_records: {
+        Row: {
+          created_at: string
+          details: string | null
+          id: string
+          kind: string
+          recorded_at: string
+          severity: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          details?: string | null
+          id?: string
+          kind?: string
+          recorded_at?: string
+          severity?: string | null
+          title: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          details?: string | null
+          id?: string
+          kind?: string
+          recorded_at?: string
+          severity?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       medicines: {
         Row: {
           name: string
