@@ -15,3 +15,16 @@ describe("formatOMR", () => {
     expect(formatOMR(null)).toBe("Price n/a");
   });
 });
+
+import { priceLabel } from "./omr";
+describe("priceLabel", () => {
+  it("uses the MOH database price", () => {
+    expect(priceLabel({ category: "conventional", product_query: "ADOL", price: { omr: 0.36 } })).toBe("0.360 OMR");
+  });
+  it("never invents a price when the medicine is not in the database", () => {
+    expect(priceLabel({ category: "conventional", product_query: "UNKNOWN", price: null })).toBe("Not on MOH price list");
+  });
+  it("home remedies are free", () => {
+    expect(priceLabel({ category: "diy", product_query: "", price: null })).toBe("Free (home remedy)");
+  });
+});

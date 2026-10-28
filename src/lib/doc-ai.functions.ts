@@ -11,7 +11,7 @@ const recSchema = z.object({
   dosage: z.string(),
   side_effects: z.string(),
   contraindications: z.string(),
-  price_omr: z.number(),
+  product_query: z.string(),
 });
 
 const triageSchema = z.object({
@@ -23,8 +23,9 @@ const triageSchema = z.object({
   warnings: z.array(z.string()),
   recommendations: z.array(recSchema),
 });
-export type Triage = z.infer<typeof triageSchema>;
-export type Recommendation = z.infer<typeof recSchema>;
+export type PriceInfo = { omr: number; name: string; pack: string; reg_no: string; source: string };
+export type Recommendation = z.infer<typeof recSchema> & { price: PriceInfo | null };
+export type Triage = Omit<z.infer<typeof triageSchema>, "recommendations"> & { recommendations: Recommendation[] };
 
 const INSTRUCTIONS = `You are Doc AI, a careful doctor-like triage assistant for users in Muscat, Oman.
 Ask ONE targeted clinical follow-up question at a time (pain character, onset, duration, history, secondary symptoms) with 2-5 short quick-reply chips. Ask 2-4 questions in total before concluding.
@@ -32,8 +33,13 @@ When you have enough information, return kind "plan" with severity, a short summ
 - mild: DIY/home remedies first, then ayurvedic/homeopathic, conventional last.
 - moderate: balance home remedies with ayurvedic/homeopathic, conventional available.
 - severe or communicable: conventional medicines first, plus public-health tips and emergency warnings (call 9999 in Oman).
-Use medicine brand names commonly sold in Omani pharmacies (e.g. Panadol, Adol, Brufen, Strepsils, Zyrtec, ORS sachets).
-price_omr: the typical retail price of ONE standard pack in Omani pharmacies, in Omani Rials (OMR) with 3 decimals — e.g. Panadol 24 tabs ≈ 0.900, Brufen 400mg 30 tabs ≈ 1.400. NEVER use USD or any other currency. Use 0 for home remedies that cost nothing; estimate grocery cost in OMR for remedies needing ingredients.
+OMANI CLINICAL CONTEXT (follow Oman Ministry of Health practice):
+- Only suggest over-the-counter medicines a pharmacist in Oman can sell without prescription (MOH Ministerial Decision 198/2023 OTC list): paracetamol, ibuprofen, antihistamines, ORS, antacids/H2 blockers, loperamide (12+), topical antifungals/antibiotics, simple cough syrups.
+- Antibiotics (e.g. Augmentin, Amoxil), and anything for severe/chronic disease need a doctor's prescription: say "prescription only — see a doctor at your local health centre" in the dosage field.
+- Common local issues to consider: heat exhaustion/heat stroke and dehydration (summer temps above 45°C), dust/sand allergies and asthma flare-ups, sinusitis, gastroenteritis, dengue (Muscat outbreaks), MERS-CoV with camel contact, sickle cell disease and G6PD deficiency (prevalent in Oman — avoid oxidant drugs for G6PD), diabetes and hypertension.
+- Ramadan fasting: adjust dosing advice when relevant.
+- Severe signs → call 9999 or go to Royal Hospital / Khoula Hospital / Sultan Qaboos University Hospital emergency.
+product_query: for medicines, the exact Omani trade name and strength as registered in Oman, preferring these brands which are on the MOH price list: ADOL TABLETS 500MG, ADOL SYRUP, ADOL COLD CAPLETS, ADOL SINUS CAPLETS, PANADOL EXTRA TABLETS, PANADOL NIGHT CAPLETS, PANADOL SINUS CAPLETS, FEVADOL TABLETS 500MG, BRUFEN TABLETS 400MG, PROFINAL XP CAPLETS, ZYRTEC TABLETS 10MG, ZYRTEC SYRUP, CLARITINE TABLETS 10MG, TELFAST-D TABLETS, ACTIFED SYRUP, FENISTIL DROPS, ORS-NEW SACHET, IMODIUM CAPSULES 2MG, ZANTAC TABLETS 150MG, NEXIUM TABLETS 20MG, FUCIDIN CREAM, DAKTARIN CREAM, CANESTEN CREAM, VOLTAREN EMULGEL, AMOXIL CAPSULES 500MG, AUGMENTIN. For home remedies use "". Do not write any price — prices come from the official MOH database.
 Fill dosage, side_effects and contraindications for every item (use "N/A" for remedies without them).
 If kind is "question", set severity and summary to null and recommendations to [].
 Always remind that this is not a substitute for a licensed doctor in warnings when giving a plan.`;
@@ -47,7 +53,7 @@ export const triage = createServerFn({ method: "POST" })
       messages: input.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content).slice(0, 4000) }) as const),
     };
   })
-  .handler(async ({ data }): Promise<Triage> => {
+  .handler(async ({ data, context }): Promise<Triage> => {
     const apiKey = process.env["LOVABLE_API_KEY"];
     if (!apiKey) throw new Error("AI is not configured");
     const { createOpenAI } = await import("@ai-sdk/openai");
@@ -67,8 +73,9 @@ export const triage = createServerFn({ method: "POST" })
         openai: { forceReasoning: true, reasoningEffort: "low", reasoningSummary: "auto", store: false, include: ["reasoning.encrypted_content"] },
       },
     });
+    let out: z.infer<typeof triageSchema>;
     try {
-      return (await result.output) as Triage;
+      out = await result.output;
     } catch (e) {
       if (NoObjectGeneratedError.isInstance(e)) throw new Error("The doctor's reply could not be read. Please try again.");
       const msg = e instanceof Error ? e.message : String(e);
@@ -76,6 +83,13 @@ export const triage = createServerFn({ method: "POST" })
       if (msg.includes("429")) throw new Error("Too many requests right now. Please wait a moment.");
       throw new Error(msg);
     }
+    const recommendations = await Promise.all(out.recommendations.map(async (r): Promise<Recommendation> => {
+      if (!r.product_query.trim()) return { ...r, price: null };
+      const { data: m } = await context.supabase.rpc("match_medicine", { q: r.product_query });
+      const row = m?.[0];
+      return { ...r, price: row ? { omr: Number(row.price_omr), name: row.name, pack: row.pack, reg_no: row.reg_no, source: row.source } : null };
+    }));
+    return { ...out, recommendations };
   });
 
 /* ---------------- Google Maps (Places + Routes) ---------------- */
