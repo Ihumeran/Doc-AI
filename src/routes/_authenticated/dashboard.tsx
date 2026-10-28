@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { PharmacyMap } from "@/components/doc/PharmacyMap";
 import { beep, detectAnomaly, useTelemetry } from "@/hooks/use-telemetry";
 import { findPharmacies, getRoute, triage, type Pharmacy, type Recommendation, type RouteInfo, type Triage } from "@/lib/doc-ai.functions";
-import { formatOMR } from "@/lib/omr";
+import { priceLabel } from "@/lib/omr";
 import { decodePolyline } from "@/lib/polyline";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -319,7 +319,10 @@ function Dashboard() {
               <DialogDescription>{CAT[med.category].label}</DialogDescription>
             </DialogHeader>
             <div className="space-y-3 text-sm">
-              <div className="font-mono text-2xl font-bold text-primary">{formatOMR(med.price_omr)}<span className="ml-2 text-xs font-normal text-muted-foreground">estimated price in Oman</span></div>
+              <div>
+                <div className="font-mono text-2xl font-bold text-primary">{priceLabel(med)}</div>
+                {med.price && <div className="text-xs text-muted-foreground">{med.price.name} {med.price.pack} · Reg. {med.price.reg_no} · {med.price.source}</div>}
+              </div>
               <p>{med.description}</p>
               <Field label="Dosage" v={med.dosage} />
               <Field label="Side effects" v={med.side_effects} />
@@ -385,7 +388,7 @@ function RecCard({ r, featured, onClick }: { r: Recommendation; featured?: boole
       </div>
       <div className="font-semibold mt-2">{r.title}</div>
       <div className="text-sm text-muted-foreground line-clamp-2">{r.description}</div>
-      <div className="mt-2 font-mono text-sm text-primary">{formatOMR(r.price_omr)}</div>
+      <div className="mt-2 flex items-baseline justify-between gap-2"><span className="font-mono text-sm text-primary">{priceLabel(r)}</span>{r.price && <span className="text-[10px] font-mono text-muted-foreground">MOH PRICE · {r.price.pack}</span>}</div>
     </button>
   );
 }
