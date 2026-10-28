@@ -11,3 +11,6 @@
 
 - Doc AI server logic (AI triage + pharmacy search) lives in src/lib/doc-ai.functions.ts; AI replies are strict structured objects so the UI renders cards, never free text.
 - Live vitals come from src/hooks/use-telemetry.ts (simulated until a WebSocket URL is passed); ESP32 firmware lives in /firmware and is not part of the web build.
+- App pages live under src/routes/_authenticated/ (client-only gate, redirects to /auth); all Doc AI server functions use requireSupabaseAuth so AI and Google Maps calls are never public.
+- Google Places/Routes calls go through mapsFetch in doc-ai.functions.ts: the user's GOOGLE_API_KEY directly first, managed Maps connection as fallback; map rendering uses the managed browser key.
+- User data (telemetry_snapshots, triage_logs, saved_pharmacies, profiles) is owner-only via RLS and read/written from the browser client.
