@@ -20,10 +20,20 @@ function loadMaps() {
   return loader;
 }
 
-export function PharmacyMap({ pharmacies, selected, onSelect }: { pharmacies: Pharmacy[]; selected: string | undefined; onSelect: (id: string) => void }) {
+type LatLng = { lat: number; lng: number };
+
+export function PharmacyMap({ pharmacies, selected, onSelect, user, route }: {
+  pharmacies: Pharmacy[];
+  selected: string | undefined;
+  onSelect: (id: string) => void;
+  user: LatLng | null;
+  route: LatLng[] | null;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const markers = useRef<any[]>([]);
+  const userMarker = useRef<any>(null);
+  const line = useRef<any>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -51,17 +61,45 @@ export function PharmacyMap({ pharmacies, selected, onSelect }: { pharmacies: Ph
   useEffect(() => {
     if (!ready) return;
     markers.current.forEach((m) => m.setMap(null));
-    markers.current = pharmacies.filter((p) => p.lat).map((p) => {
+    markers.current = pharmacies.map((p) => {
       const m = new window.google.maps.Marker({ position: { lat: p.lat, lng: p.lng }, map: map.current, title: p.name });
       m.addListener("click", () => onSelect(p.id));
       return m;
     });
-  }, [ready, pharmacies, onSelect]);
+    if (pharmacies.length) {
+      const b = new window.google.maps.LatLngBounds();
+      pharmacies.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
+      if (user) b.extend(user);
+      map.current.fitBounds(b, 40);
+    }
+  }, [ready, pharmacies, onSelect, user]);
+
+  useEffect(() => {
+    if (!ready) return;
+    userMarker.current?.setMap(null);
+    if (user) {
+      userMarker.current = new window.google.maps.Marker({
+        position: user, map: map.current, title: "You",
+        icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#f5b942", fillOpacity: 1, strokeColor: "#15181d", strokeWeight: 3 },
+      });
+    }
+  }, [ready, user]);
+
+  useEffect(() => {
+    if (!ready) return;
+    line.current?.setMap(null);
+    if (route?.length) {
+      line.current = new window.google.maps.Polyline({ path: route, map: map.current, strokeColor: "#f5b942", strokeWeight: 5, strokeOpacity: 0.9 });
+      const b = new window.google.maps.LatLngBounds();
+      route.forEach((p) => b.extend(p));
+      map.current.fitBounds(b, 40);
+    }
+  }, [ready, route]);
 
   useEffect(() => {
     const p = pharmacies.find((x) => x.id === selected);
-    if (p && map.current) { map.current.panTo({ lat: p.lat, lng: p.lng }); map.current.setZoom(14); }
-  }, [selected, pharmacies]);
+    if (p && map.current && !route) { map.current.panTo({ lat: p.lat, lng: p.lng }); map.current.setZoom(14); }
+  }, [selected, pharmacies, route]);
 
-  return <div ref={el} className="h-80 w-full rounded-lg bg-muted" />;
+  return <div ref={el} className="h-96 w-full rounded-lg bg-muted" />;
 }
