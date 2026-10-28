@@ -15,6 +15,13 @@
       "when": 1793160616215,
       "tag": "0001_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793161078822,
+      "tag": "0002_health_records",
+      "breakpoints": true
     }
   ]
 }
