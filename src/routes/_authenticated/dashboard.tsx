@@ -50,7 +50,9 @@ function Dashboard() {
   const lastAlert = useRef(0);
   const lastSave = useRef(0);
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [logId, setLogId] = useState<string | null>(null);
+  const [logId, setLogIdState] = useState<string | null>(null);
+  const logRef = useRef<string | null>(null);
+  const setLogId = (id: string | null) => { logRef.current = id; setLogIdState(id); };
   const [logs, setLogs] = useState<LogRow[]>([]);
   const [snaps, setSnaps] = useState<Snap[]>([]);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -105,11 +107,12 @@ function Dashboard() {
 
   const persist = async (all: Msg[], severity: string | null) => {
     const title = all[0]?.content.slice(0, 80) ?? "Consultation";
-    if (logId) {
-      await supabase.from("triage_logs").update({ messages: all as never, severity, updated_at: new Date().toISOString() }).eq("id", logId);
+    if (logRef.current) {
+      await supabase.from("triage_logs").update({ messages: all as never, severity, updated_at: new Date().toISOString() }).eq("id", logRef.current);
     } else {
-      const { data } = await supabase.from("triage_logs").insert({ title, messages: all as never, severity }).select("id").single();
-      if (data) setLogId(data.id);
+      const id = crypto.randomUUID();
+      setLogId(id);
+      await supabase.from("triage_logs").insert({ id, title, messages: all as never, severity });
     }
     loadHistory();
   };
