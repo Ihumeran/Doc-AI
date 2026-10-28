@@ -78,7 +78,7 @@ export type Pharmacy = { id: string; name: string; address: string; lat: number;
 const cache = new Map<string, Pharmacy[]>();
 
 export const findPharmacies = createServerFn({ method: "POST" })
-  .inputValidator((input: { medicine?: string }) => ({ medicine: String(input.medicine ?? "").slice(0, 80) }))
+  .inputValidator((input: { medicine?: string | undefined }) => ({ medicine: String(input.medicine ?? "").slice(0, 80) }))
   .handler(async ({ data }): Promise<Pharmacy[]> => {
     const key = data.medicine.toLowerCase();
     if (cache.has(key)) return cache.get(key)!;
