@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      medicines: {
+        Row: {
+          name: string
+          pack: string
+          price_omr: number
+          reg_no: string
+          source: string
+        }
+        Insert: {
+          name: string
+          pack?: string
+          price_omr: number
+          reg_no: string
+          source?: string
+        }
+        Update: {
+          name?: string
+          pack?: string
+          price_omr?: number
+          reg_no?: string
+          source?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -142,7 +166,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      match_medicine: {
+        Args: { q: string }
+        Returns: {
+          name: string
+          pack: string
+          price_omr: number
+          reg_no: string
+          source: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Pharmacy } from "@/lib/doc-ai.functions";
 
 declare global {
-  interface Window { __docAiMapInit?: () => void; google?: any }
+  interface Window { __docAiMapInit?: () => void; gm_authFailure?: () => void; google?: any }
 }
 
 let loader: Promise<void> | null = null;
@@ -35,8 +35,10 @@ export function PharmacyMap({ pharmacies, selected, onSelect, user, route }: {
   const userMarker = useRef<any>(null);
   const line = useRef<any>(null);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    window.gm_authFailure = () => setFailed(true);
     loadMaps().then(() => {
       if (!el.current || map.current) return;
       map.current = new window.google.maps.Map(el.current, {
@@ -101,5 +103,14 @@ export function PharmacyMap({ pharmacies, selected, onSelect, user, route }: {
     if (p && map.current && !route) { map.current.panTo({ lat: p.lat, lng: p.lng }); map.current.setZoom(14); }
   }, [selected, pharmacies, route]);
 
-  return <div ref={el} className="h-96 w-full rounded-lg bg-muted" />;
+  return (
+    <div className="relative">
+      <div ref={el} className="h-96 w-full rounded-lg bg-muted" />
+      {failed && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-card p-6 text-center text-sm text-muted-foreground">
+          The map couldn't load on this web address. It works on the Lovable preview and your published site; the pharmacy list and routes still work.
+        </div>
+      )}
+    </div>
+  );
 }
