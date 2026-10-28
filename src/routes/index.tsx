@@ -186,7 +186,7 @@ function Field({ label, v }: { label: string; v: string }) {
   return <div><div className="font-mono text-xs text-muted-foreground uppercase">{label}</div><div>{v}</div></div>;
 }
 
-function VitalTile({ icon: Icon, label, value, unit, data, k }: { icon: typeof HeartPulse; label: string; value?: number | string; unit: string; data: any[]; k: string }) {
+function VitalTile({ icon: Icon, label, value, unit, data, k }: { icon: typeof HeartPulse; label: string; value: number | string | undefined; unit: string; data: any[]; k: string }) {
   return (
     <div className="panel p-4">
       <div className="flex items-center gap-2 text-xs font-mono uppercase text-muted-foreground"><Icon className="size-4 text-primary" />{label}</div>
@@ -198,7 +198,7 @@ function VitalTile({ icon: Icon, label, value, unit, data, k }: { icon: typeof H
   );
 }
 
-function AssistantBlock({ d, vitals, last, onChip, onMed }: { d: Triage; vitals?: { hr: number; spo2: number; temp: number }; last: boolean; onChip: (s: string) => void; onMed: (r: Recommendation) => void }) {
+function AssistantBlock({ d, vitals, last, onChip, onMed }: { d: Triage; vitals: { hr: number; spo2: number; temp: number } | undefined; last: boolean; onChip: (s: string) => void; onMed: (r: Recommendation) => void }) {
   if (d.kind === "question") {
     return (
       <div className="rounded-lg border border-border bg-card p-4 space-y-3">

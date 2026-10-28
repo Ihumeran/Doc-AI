@@ -20,7 +20,7 @@ function loadMaps() {
   return loader;
 }
 
-export function PharmacyMap({ pharmacies, selected, onSelect }: { pharmacies: Pharmacy[]; selected?: string; onSelect: (id: string) => void }) {
+export function PharmacyMap({ pharmacies, selected, onSelect }: { pharmacies: Pharmacy[]; selected: string | undefined; onSelect: (id: string) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const markers = useRef<any[]>([]);
