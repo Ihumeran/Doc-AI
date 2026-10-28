@@ -35,7 +35,7 @@ If kind is "question", set severity and summary to null and recommendations to [
 Always remind that this is not a substitute for a licensed doctor in warnings when giving a plan.`;
 
 export const triage = createServerFn({ method: "POST" })
-  .inputValidator((input: { messages: { role: "user" | "assistant"; content: string }[]; vitals: Vitals }) => {
+  .validator((input: { messages: { role: "user" | "assistant"; content: string }[]; vitals: Vitals }) => {
     if (!Array.isArray(input.messages) || input.messages.length > 30) throw new Error("Invalid conversation");
     return {
       vitals: input.vitals,
@@ -78,7 +78,7 @@ export type Pharmacy = { id: string; name: string; address: string; lat: number;
 const cache = new Map<string, Pharmacy[]>();
 
 export const findPharmacies = createServerFn({ method: "POST" })
-  .inputValidator((input: { medicine?: string | undefined }) => ({ medicine: String(input.medicine ?? "").slice(0, 80) }))
+  .validator((input: { medicine?: string | undefined }) => ({ medicine: String(input.medicine ?? "").slice(0, 80) }))
   .handler(async ({ data }): Promise<Pharmacy[]> => {
     const key = data.medicine.toLowerCase();
     if (cache.has(key)) return cache.get(key)!;
