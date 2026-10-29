@@ -14,9 +14,11 @@ export function detectAnomaly(v: Vitals): string | null {
 const jitter = (b: number, r: number) => b + (Math.random() - 0.5) * r;
 
 /** Simulated wearable stream. Swap for a WebSocket when the band is ready (set wsUrl). */
-export function useTelemetry(wsUrl?: string) {
+export function useTelemetry(wsUrl?: string, live?: { connected: boolean; hr?: number; spo2?: number; fall?: 0 | 1 | 2 }) {
   const [history, setHistory] = useState<Sample[]>([]);
   const forced = useRef<Partial<Vitals> | null>(null);
+  const liveRef = useRef(live);
+  useEffect(() => { liveRef.current = live; }, [live]);
 
   useEffect(() => {
     const push = (v: Vitals) => setHistory((h) => [...h.slice(-59), { ...v, t: Date.now() }]);
@@ -38,7 +40,21 @@ export function useTelemetry(wsUrl?: string) {
         fall: false,
         sleep: "awake",
       };
-      push({ ...base, ...(forced.current ?? {}) });
+      const watch = liveRef.current;
+      const hr = watch?.connected ? watch.hr ?? 0 : base.hr;
+      const fall = watch?.connected ? watch.fall === 1 || watch.fall === 2 : false;
+      // Derived measurements remain simulation, never presented as hardware sensors.
+      const stress = watch?.connected && (hr > 110 || fall);
+      push({
+        ...base,
+        hr,
+        sys: stress ? Math.round(jitter(135, 6)) : base.sys,
+        dia: stress ? Math.round(jitter(86, 4)) : base.dia,
+        spo2: watch?.connected && watch.spo2 !== undefined ? watch.spo2 : stress ? Math.round(jitter(94, 2)) : base.spo2,
+        temp: stress ? +jitter(37.3, 0.3).toFixed(1) : base.temp,
+        fall,
+        ...(forced.current ?? {}),
+      });
       forced.current = null;
     }, 1500);
     return () => clearInterval(id);
@@ -60,6 +76,7 @@ export function beep() {
       o.start(ctx.currentTime + d);
       o.stop(ctx.currentTime + d + 0.2);
     });
+    setTimeout(() => { void ctx.close().catch(() => {}); }, 1200);
   } catch {
     /* audio blocked */
   }
