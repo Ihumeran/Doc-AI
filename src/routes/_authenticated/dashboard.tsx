@@ -4,11 +4,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
-import { Activity, AlertTriangle, Car, Droplets, HeartPulse, History, Leaf, LogOut, MapPin, Moon, Pill, Plus, Send, Sparkles, Star, Thermometer } from "lucide-react";
+import { Activity, AlertTriangle, Bluetooth, Car, Droplets, HeartPulse, History, Leaf, LogOut, MapPin, Moon, Pill, Plus, Send, Sparkles, Star, Thermometer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PharmacyMap } from "@/components/doc/PharmacyMap";
+import { WatchControls } from "@/components/doc/WatchControls";
+import { useWatch } from "@/hooks/use-watch";
 import { beep, detectAnomaly, useTelemetry } from "@/hooks/use-telemetry";
 import { findPharmacies, getRoute, triage, type Pharmacy, type Recommendation, type RouteInfo, type Triage } from "@/lib/doc-ai.functions";
 import { priceLabel } from "@/lib/omr";
@@ -46,8 +48,12 @@ function Dashboard() {
   const { user } = Route.useRouteContext();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { history, latest, inject } = useTelemetry();
+  const watchConnection = useWatch();
+  const { history, latest, inject } = useTelemetry(undefined, { connected: watchConnection.connected, hr: watchConnection.liveHr, spo2: watchConnection.liveSpo2, fall: watchConnection.watch.fall });
   const [alert, setAlert] = useState<string | null>(null);
+  const [watchAlert, setWatchAlert] = useState(false);
+  const fallSeen = useRef(0);
+  const savedAnomaly = useRef<string | null>(null);
   const lastAlert = useRef(0);
   const lastSave = useRef(0);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -92,22 +98,53 @@ function Dashboard() {
 
   useEffect(() => { loadHistory(); }, [loadHistory]);
 
-  // Alerts + save vitals: every 60s, and immediately on any anomaly.
+  // Watch fall packets trigger immediately, independently of the simulation tick.
+  useEffect(() => {
+    const w = watchConnection.watch;
+    if (!watchConnection.connected || w.fallRevision === fallSeen.current) return;
+    fallSeen.current = w.fallRevision;
+    if (w.fall === 1) {
+      setWatchAlert(true); setAlert("Lava OS Watch detected a fall");
+    } else if (w.fall === 2) {
+      setWatchAlert(true); setAlert("Watch reports SOS sent");
+    } else if (w.fall === 0) {
+      setWatchAlert(false); setAlert((a) => a === "Lava OS Watch detected a fall" || a === "Watch reports SOS sent" ? null : a);
+    }
+  }, [watchConnection.connected, watchConnection.watch]);
+
+  useEffect(() => {
+    if (watchConnection.connected) return;
+    fallSeen.current = 0;
+  }, [watchConnection.connected]);
+
+  useEffect(() => {
+    if (!alert) return;
+    beep();
+    const timer = setInterval(beep, 3000);
+    return () => clearInterval(timer);
+  }, [alert]);
+
+  // Store measured BLE values only; never save generated measurements as medical history.
   useEffect(() => {
     if (!latest) return;
     const a = detectAnomaly(latest);
-    if (a && Date.now() - lastAlert.current > 15000) {
+    if (a && !latest.fall && Date.now() - lastAlert.current > 15000) {
       lastAlert.current = Date.now();
       setAlert(a);
-      beep();
+    } else if (latest.fall && !watchConnection.connected && Date.now() - lastAlert.current > 15000) {
+      lastAlert.current = Date.now(); setWatchAlert(false); setAlert("Simulated fall detected");
     }
-    if (a || Date.now() - lastSave.current > 60000) {
+    if (!watchConnection.connected || !watchConnection.fresh) return;
+    const measuredAnomaly = watchConnection.watch.fall === 1 ? "Fall detected" : watchConnection.watch.fall === 2 ? "Watch reports SOS sent" : watchConnection.liveSpo2 !== undefined && watchConnection.liveSpo2 < 90 ? "Critical SpO₂ drop" : watchConnection.liveHr !== undefined && watchConnection.liveHr > 140 ? "Severe heart rate spike" : null;
+    const changed = measuredAnomaly !== savedAnomaly.current;
+    savedAnomaly.current = measuredAnomaly;
+    if (changed || Date.now() - lastSave.current > 60000) {
       lastSave.current = Date.now();
-      supabase.from("telemetry_snapshots").insert({ hr: latest.hr, sys: latest.sys, dia: latest.dia, spo2: latest.spo2, temp: latest.temp, fall: latest.fall, sleep: latest.sleep, anomaly: a })
+      supabase.from("telemetry_snapshots").insert({ hr: watchConnection.liveHr ?? null, sys: null, dia: null, spo2: watchConnection.liveSpo2 ?? null, temp: null, fall: watchConnection.watch.fall === 1 || watchConnection.watch.fall === 2, sleep: null, anomaly: measuredAnomaly })
         .select("id,hr,spo2,temp,sys,dia,anomaly,created_at").single()
         .then(({ data }) => { if (data) setSnaps((s) => [data as Snap, ...s].slice(0, 8)); });
     }
-  }, [latest]);
+  }, [latest, watchConnection.connected, watchConnection.fresh, watchConnection.liveHr, watchConnection.liveSpo2, watchConnection.watch.fall]);
 
   const persist = async (all: Msg[], severity: string | null) => {
     const title = all[0]?.content.slice(0, 80) ?? "Consultation";
@@ -126,7 +163,8 @@ function Dashboard() {
     const next: Msg[] = [...msgs, { role: "user", content: text }];
     setMsgs(next); setInput(""); setBusy(true); setErr(null);
     try {
-      const data = await runTriage({ data: { vitals: latest, messages: next.map((m) => ({ role: m.role, content: m.content })) } });
+      const sources = `Measurement context: ${watchConnection.connected ? `HR ${watchConnection.liveHr === undefined ? "unavailable (0 sentinel, not a measurement)" : "measured by BLE watch"}; SpO2 ${watchConnection.liveSpo2 === undefined ? "simulated" : "measured by BLE watch"}; BP and temperature are simulated, not measured.` : "All vitals are simulated, not measured."} Do not diagnose or infer medical emergencies from simulated or unavailable values.`;
+      const data = await runTriage({ data: { vitals: latest, messages: next.map((m, i) => ({ role: m.role, content: i === next.length - 1 ? `${m.content}\n\n${sources}` : m.content })) } });
       const all: Msg[] = [...next, { role: "assistant", content: JSON.stringify(data), data }];
       setMsgs(all);
       persist(all, data.severity);
@@ -175,6 +213,7 @@ function Dashboard() {
   const newChat = () => { setMsgs([]); setLogId(null); setErr(null); };
 
   const signOut = async () => {
+    watchConnection.disconnect();
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
@@ -182,7 +221,7 @@ function Dashboard() {
   };
 
   const v = latest;
-  const listed: Pharmacy[] = pharm.length ? pharm : saved.filter((s) => s.lat != null).map((s) => ({ id: s.place_id, name: s.name, address: s.address ?? "", lat: s.lat!, lng: s.lng!, open: null, hours: [], rating: null, mapsUrl: "", phone: null }));
+  const listed: Pharmacy[] = pharm.length ? pharm : saved.flatMap((s) => s.lat == null || s.lng == null ? [] : [{ id: s.place_id, name: s.name, address: s.address ?? "", lat: s.lat, lng: s.lng, open: null, hours: [], rating: null, mapsUrl: "", phone: null }]);
 
   return (
     <div className={`min-h-screen ${alert ? "ring-8 ring-inset ring-destructive animate-alarm" : ""}`}>
@@ -190,12 +229,15 @@ function Dashboard() {
         <div className="flex items-center gap-3">
           <HeartPulse className="text-primary" />
           <h1 className="font-mono text-xl font-bold tracking-widest">DOC<span className="text-primary">·</span>AI</h1>
-          <span className="font-mono text-xs text-muted-foreground border border-border rounded px-2 py-0.5">BAND: SIMULATED</span>
+          <span className="font-mono text-xs text-muted-foreground">{watchConnection.connected ? "BLE WATCH" : "DEMO VITALS"}</span>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          <Button size="sm" variant="outline" onClick={() => inject({ fall: true })}>Simulate fall</Button>
-          <Button size="sm" variant="outline" onClick={() => inject({ temp: 39.8, hr: 118 })}>Simulate fever</Button>
-          <Button size="sm" variant="outline" onClick={() => inject({ spo2: 86 })}>Simulate SpO₂ drop</Button>
+          <Button size="sm" variant="outline" onClick={watchConnection.connect} disabled={watchConnection.status !== "disconnected"}><Bluetooth className="size-4" />{watchConnection.connected ? "Watch connected" : watchConnection.status === "scanning" ? "Scanning…" : watchConnection.status === "connecting" ? "Connecting…" : "Connect Smartwatch"}</Button>
+          {!watchConnection.connected && <>
+            <Button size="sm" variant="outline" onClick={() => inject({ fall: true })}>Simulate fall</Button>
+            <Button size="sm" variant="outline" onClick={() => inject({ temp: 39.8, hr: 118 })}>Simulate fever</Button>
+            <Button size="sm" variant="outline" onClick={() => inject({ spo2: 86 })}>Simulate SpO₂ drop</Button>
+          </>}
           <Button asChild size="sm" variant="secondary"><Link to="/history"><History className="size-4" />Health history</Link></Button>
           <span className="text-sm text-muted-foreground ml-2">{name}</span>
           <Button size="sm" variant="ghost" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
@@ -204,22 +246,24 @@ function Dashboard() {
 
       <main className="mx-auto max-w-7xl p-6 grid gap-6 lg:grid-cols-[1fr_1.1fr]">
         <section className="grid grid-cols-2 gap-4 content-start">
-          <VitalTile icon={HeartPulse} label="Heart rate" value={v?.hr} unit="bpm" data={history} k="hr" />
-          <VitalTile icon={Droplets} label="SpO₂" value={v?.spo2} unit="%" data={history} k="spo2" />
-          <VitalTile icon={Activity} label="Blood pressure" value={v ? `${v.sys}/${v.dia}` : undefined} unit="mmHg" data={history} k="sys" />
-          <VitalTile icon={Thermometer} label="Temperature" value={v?.temp} unit="°C" data={history} k="temp" />
+          <WatchControls connection={watchConnection} />
+          <VitalTile icon={HeartPulse} label="Heart rate" source={watchConnection.connected ? watchConnection.liveHr === undefined ? "Watch · no reading" : "Live · watch" : "Simulated"} value={watchConnection.connected ? watchConnection.liveHr : v?.hr} unit="bpm" data={watchConnection.connected && watchConnection.liveHr === undefined ? [] : history} k="hr" />
+          <VitalTile icon={Droplets} label="SpO₂" source={watchConnection.liveSpo2 === undefined ? "Simulated" : "Live · watch"} value={v?.spo2} unit="%" data={history} k="spo2" />
+          <VitalTile icon={Activity} label="Blood pressure" source="Simulated" value={v ? `${v.sys}/${v.dia}` : undefined} unit="mmHg" data={history} k="sys" />
+          <VitalTile icon={Thermometer} label="Skin temperature" source="Simulated" value={v?.temp} unit="°C" data={history} k="temp" />
           <div className="panel p-4 col-span-2 flex justify-between font-mono text-sm">
-            <span className="flex items-center gap-2"><AlertTriangle className="size-4 text-muted-foreground" />Fall: {v?.fall ? <b className="text-destructive">DETECTED</b> : "none"}</span>
-            <span className="flex items-center gap-2"><Moon className="size-4 text-muted-foreground" />Sleep: {v?.sleep ?? "—"}</span>
+            <span className="flex items-center gap-2"><AlertTriangle className="size-4 text-muted-foreground" />Fall: {watchConnection.connected ? watchConnection.watch.fall === 2 ? <b className="text-destructive">SOS SENT</b> : watchConnection.watch.fall === 1 ? <b className="text-destructive">DETECTED · {watchConnection.watch.sec ?? "—"}s</b> : "none" : v?.fall ? <b className="text-destructive">SIMULATED</b> : "none (demo)"}</span>
+            <span className="flex items-center gap-2"><Moon className="size-4 text-muted-foreground" />Sleep: simulated</span>
           </div>
           <div className="panel p-4 col-span-2">
             <h3 className="font-mono text-xs tracking-wider text-muted-foreground mb-2">SAVED VITALS</h3>
-            {snaps.length === 0 ? <p className="text-sm text-muted-foreground">Vitals are saved every minute and on every alert.</p> : (
+            <p className="text-xs text-muted-foreground mb-2">Only measured watch readings are saved. Older records may contain demo measurements.</p>
+            {snaps.length === 0 ? <p className="text-sm text-muted-foreground">No measured watch readings saved yet.</p> : (
               <ul className="space-y-1 font-mono text-xs">
                 {snaps.map((s) => (
                   <li key={s.id} className="flex justify-between gap-2">
                     <span className="text-muted-foreground">{new Date(s.created_at).toLocaleString()}</span>
-                    <span>♥{s.hr} · {s.sys}/{s.dia} · {s.spo2}% · {s.temp}°C</span>
+                    <span>♥{s.hr ?? "—"} · {s.sys ?? "—"}/{s.dia ?? "—"} · {s.spo2 ?? "—"}% · {s.temp ?? "—"}°C</span>
                     {s.anomaly && <span className="text-destructive">{s.anomaly}</span>}
                   </li>
                 ))}
@@ -325,7 +369,15 @@ function Dashboard() {
             <DialogDescription className="text-foreground text-lg">{alert}</DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">If this is serious, call 9999 (Oman emergency) now.</p>
-          <div className="flex gap-2 justify-end">
+          {watchAlert && <p className="text-sm">{watchConnection.watch.fall === 2 ? "The watch reports SOS sent. Emergency assistance is not confirmed." : `Watch countdown: ${watchConnection.watch.sec ?? "—"} seconds`}</p>}
+          {watchAlert && !watchConnection.connected && <p className="text-sm text-warn">Watch disconnected. Commands cannot be sent.</p>}
+          {watchAlert && watchConnection.error && <p role="alert" className="text-sm text-destructive">{watchConnection.error}</p>}
+          <div className="flex flex-wrap gap-2 justify-end">
+            {watchAlert && <>
+              <Button variant="outline" disabled={!watchConnection.connected || watchConnection.pending} onClick={async () => { if (await watchConnection.sendCommand("FALL_CANCEL")) { setAlert(null); setWatchAlert(false); } }}>Cancel fall on watch</Button>
+              <Button variant="destructive" disabled={!watchConnection.connected || watchConnection.pending || watchConnection.watch.fall === 2} onClick={() => watchConnection.sendCommand("FALL_SOS")}>Send SOS to watch</Button>
+              <Button variant="destructive" asChild><a href="tel:9999">Call 9999</a></Button>
+            </>}
             <Button variant="outline" onClick={() => setAlert(null)}>Dismiss</Button>
             <Button variant="destructive" onClick={() => { const a = alert; setAlert(null); newChat(); send(`My wearable just reported: ${a}. Please help me triage.`); }}>Start triage</Button>
           </div>
@@ -361,11 +413,12 @@ function Field({ label, v }: { label: string; v: string }) {
   return <div><div className="font-mono text-xs text-muted-foreground uppercase">{label}</div><div>{v}</div></div>;
 }
 
-function VitalTile({ icon: Icon, label, value, unit, data, k }: { icon: typeof HeartPulse; label: string; value: number | string | undefined; unit: string; data: any[]; k: string }) {
+function VitalTile({ icon: Icon, label, source, value, unit, data, k }: { icon: typeof HeartPulse; label: string; source: string; value: number | string | undefined; unit: string; data: any[]; k: string }) {
   return (
-    <div className="panel p-4">
+    <div className="panel p-4 min-w-0">
       <div className="flex items-center gap-2 text-xs font-mono uppercase text-muted-foreground"><Icon className="size-4 text-primary" />{label}</div>
-      <div className="mt-2 font-mono text-3xl font-bold">{value ?? "—"}<span className="text-sm text-muted-foreground ml-1">{unit}</span></div>
+      <div className="text-xs text-muted-foreground mt-1">{source}</div>
+      <div className="mt-2 flex flex-wrap items-baseline font-mono text-3xl font-bold">{value ?? "—"}<span className="text-sm text-muted-foreground ml-1">{unit}</span></div>
       <div className="h-14 mt-2">
         <ResponsiveContainer><LineChart data={data}><YAxis hide domain={["auto", "auto"]} /><Line dataKey={k} stroke="var(--primary)" dot={false} strokeWidth={2} isAnimationActive={false} /></LineChart></ResponsiveContainer>
       </div>
