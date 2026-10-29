@@ -13,7 +13,7 @@ export function parseWatchPacket(value: unknown): WatchPacket | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const input = value as Record<string, unknown>;
   const packet: WatchPacket = {};
-  const ranges = { hr: [0, 250], spo2: [0, 100], steps: [0, 1e7], cal: [0, 1e6], dist: [0, 1e5], bat: [0, 100], sec: [0, 3600] };
+  const ranges: Record<string, readonly [number, number]> = { hr: [0, 250], spo2: [0, 100], steps: [0, 1e7], cal: [0, 1e6], dist: [0, 1e5], bat: [0, 100], sec: [0, 3600] };
   for (const [key, [min, max]] of Object.entries(ranges)) {
     const v = input[key];
     if (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max) Object.assign(packet, { [key]: v });

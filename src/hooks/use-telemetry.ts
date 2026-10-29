@@ -14,7 +14,7 @@ export function detectAnomaly(v: Vitals): string | null {
 const jitter = (b: number, r: number) => b + (Math.random() - 0.5) * r;
 
 /** Simulated wearable stream. Swap for a WebSocket when the band is ready (set wsUrl). */
-export function useTelemetry(wsUrl?: string, live?: { connected: boolean; hr?: number; spo2?: number; fall?: 0 | 1 | 2 }) {
+export function useTelemetry(wsUrl?: string, live?: { connected: boolean; hr?: number | undefined; spo2?: number | undefined; fall?: 0 | 1 | 2 | undefined }) {
   const [history, setHistory] = useState<Sample[]>([]);
   const forced = useRef<Partial<Vitals> | null>(null);
   const liveRef = useRef(live);
