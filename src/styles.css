@@ -84,3 +84,7 @@
 
 @keyframes alarm-flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 @utility animate-alarm { animation: alarm-flash 0.6s steps(2) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-alarm { animation: none; }
+}

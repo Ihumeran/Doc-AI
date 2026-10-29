@@ -19,6 +19,7 @@ export function useTelemetry(wsUrl?: string, live?: { connected: boolean; hr?: n
   const forced = useRef<Partial<Vitals> | null>(null);
   const liveRef = useRef(live);
   useEffect(() => { liveRef.current = live; }, [live]);
+  useEffect(() => { setHistory([]); forced.current = null; }, [live?.connected]);
 
   useEffect(() => {
     const push = (v: Vitals) => setHistory((h) => [...h.slice(-59), { ...v, t: Date.now() }]);
