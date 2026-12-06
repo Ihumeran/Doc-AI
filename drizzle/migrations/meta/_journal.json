@@ -22,6 +22,13 @@
       "when": 1793161078822,
       "tag": "0002_health_records",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796583222281,
+      "tag": "0003_require_identity_for_medicine_reads",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           details?: string | null
@@ -55,6 +56,7 @@ export type Database = {
           reg_no: string
           source: string
         }
+        ComputedFields: never
         Insert: {
           name: string
           pack?: string
@@ -77,6 +79,7 @@ export type Database = {
           display_name: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -100,6 +103,7 @@ export type Database = {
           place_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           created_at?: string
@@ -136,6 +140,7 @@ export type Database = {
           temp: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           anomaly?: string | null
           created_at?: string
@@ -168,16 +173,17 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          messages: Json
+          messages: NonNullable<Json>
           severity: string | null
           title: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           severity?: string | null
           title: string
           updated_at?: string
@@ -186,7 +192,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           severity?: string | null
           title?: string
           updated_at?: string
